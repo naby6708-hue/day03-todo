@@ -5,8 +5,215 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>할 일 관리</title>
   <style>
-    /* 3단계(디자인)에서 채운다 */
-    .done .text { text-decoration: line-through; }
+    :root {
+      color-scheme: light;
+      --page: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #d1d5db;
+      --danger: #b91c1c;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    /* 카테고리 색: 할 일 카드와 필터 버튼이 함께 쓴다 */
+    [data-category="work"], [data-filter="work"] { --cat: #1d4ed8; --cat-bg: #dbeafe; }
+    [data-category="personal"], [data-filter="personal"] { --cat: #047857; --cat-bg: #d1fae5; }
+    [data-category="study"], [data-filter="study"] { --cat: #7e22ce; --cat-bg: #f3e8ff; }
+    [data-filter="all"] { --cat: var(--text); --cat-bg: #e5e7eb; }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: var(--page);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+
+    main {
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: 1.75rem;
+    }
+
+    #progress, #add-form {
+      margin-bottom: 12px;
+      padding: 16px;
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    #progress p { margin: 0; }
+    #progress-total { font-size: 1.375rem; font-weight: 700; }
+    #progress-categories { color: var(--muted); font-size: 0.9375rem; }
+
+    /* ---- 입력 ---- */
+
+    #add-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    input[type="text"], select, button {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font: inherit;
+      font-size: 1rem; /* 16px보다 작으면 휴대폰에서 입력할 때 화면이 확대된다 */
+    }
+
+    input[type="text"], select {
+      padding: 0 12px;
+      background: var(--card);
+      color: var(--text);
+    }
+
+    button {
+      padding: 0 16px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 3px solid #f59e0b;
+      outline-offset: 2px;
+    }
+
+    #todo-input { flex: 1 1 220px; min-width: 0; }
+    #category-select { flex: 0 0 auto; }
+
+    #add-form button {
+      border-color: var(--text);
+      background: var(--text);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    /* ---- 필터 ---- */
+
+    #filters {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    #filters button {
+      padding: 0 4px;
+      border: 2px solid var(--cat-bg);
+      color: var(--cat);
+      font-weight: 600;
+    }
+
+    /* 터치 화면에서는 누른 뒤 hover 색이 남아 선택된 것처럼 보이므로 마우스에서만 적용한다 */
+    @media (hover: hover) {
+      #filters button:hover { background: var(--cat-bg); }
+    }
+
+    #filters button[aria-pressed="true"] {
+      border-color: var(--cat);
+      background: var(--cat);
+      color: #ffffff;
+    }
+
+    /* ---- 목록 ---- */
+
+    #todo-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr); /* 수정칸이 열려도 목록이 화면보다 넓어지지 않게 */
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    #todo-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--card);
+      border-left: 6px solid var(--cat);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    #todo-list input[type="checkbox"] {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      margin: 0;
+      accent-color: var(--cat);
+      cursor: pointer;
+    }
+
+    .text, .edit-input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .text {
+      overflow-wrap: anywhere;
+      touch-action: manipulation; /* 두 번 눌러도 화면이 확대되지 않게 */
+    }
+
+    #todo-list .edit-input {
+      min-height: 36px;
+      padding: 0 8px;
+      border: 2px solid var(--cat);
+      background: var(--cat-bg);
+    }
+
+    .category {
+      flex: 0 0 auto;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--cat-bg);
+      color: var(--cat);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    #todo-list .delete {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 0 10px;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    #todo-list .delete:hover { border-color: var(--danger); color: var(--danger); }
+
+    #todo-list li.done { background: #f9fafb; }
+    .done .text { color: var(--muted); text-decoration: line-through; }
+
+    #empty-message {
+      margin: 0;
+      padding: 32px 16px;
+      border: 2px dashed var(--line);
+      border-radius: var(--radius);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 16px 12px; }
+      #progress, #add-form { padding: 12px; }
+      #category-select, #add-form button { flex: 1 1 0; }
+      #todo-list li { gap: 8px; padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
@@ -56,6 +263,11 @@
 
     let todos = loadTodos();
     let currentFilter = 'all';
+    let pointerHeld = false; // 마우스나 손가락으로 누르고 있는지
+
+    document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+    document.addEventListener('pointerup', () => { pointerHeld = false; }, true);
+    document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
 
     // ---- 저장 ----
 
@@ -157,7 +369,17 @@
         }
         text.textContent = todo.text;
         checkbox.setAttribute('aria-label', `${todo.text} 완료`);
-        editor.replaceWith(text);
+
+        // 바깥을 누르는 중이면 손을 뗀 뒤에 바꾼다. 누르는 도중에 줄 높이가 바뀌면
+        // 아래 항목이 움직여 클릭이 빗나간다
+        const restore = () => editor.replaceWith(text);
+        if (!pointerHeld) {
+          restore();
+          return;
+        }
+        const restoreLater = () => setTimeout(restore); // click이 처리된 다음
+        document.addEventListener('pointerup', restoreLater, { once: true });
+        document.addEventListener('pointercancel', restoreLater, { once: true });
       }
 
       editor.addEventListener('keydown', (event) => {
@@ -168,6 +390,8 @@
       });
       editor.addEventListener('blur', () => finish(true));
 
+      // 여러 줄인 글을 고칠 때 줄 높이가 바뀌면 아래 항목이 밀려, 바깥을 누른 클릭이 빗나간다
+      editor.style.height = `${text.offsetHeight}px`;
       text.replaceWith(editor);
       editor.focus();
       editor.select();
