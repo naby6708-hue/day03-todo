@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>할 일 관리</title>
+  <style>
+    /* 3단계(디자인)에서 채운다 */
+    .done .text { text-decoration: line-through; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>할 일 관리</h1>
+
+    <section id="progress" aria-label="진행률">
+      <p id="progress-total">0/0 완료 (0%)</p>
+      <p id="progress-categories">업무 0/0 · 개인 0/0 · 공부 0/0</p>
+    </section>
+
+    <form id="add-form" autocomplete="off">
+      <input id="todo-input" type="text" placeholder="할 일을 입력하세요" aria-label="할 일">
+      <select id="category-select" aria-label="카테고리">
+        <option value="work">업무</option>
+        <option value="personal">개인</option>
+        <option value="study">공부</option>
+      </select>
+      <button type="submit">추가</button>
+    </form>
+
+    <nav id="filters" aria-label="카테고리 필터">
+      <button type="button" data-filter="all" aria-pressed="true">전체</button>
+      <button type="button" data-filter="work" aria-pressed="false">업무</button>
+      <button type="button" data-filter="personal" aria-pressed="false">개인</button>
+      <button type="button" data-filter="study" aria-pressed="false">공부</button>
+    </nav>
+
+    <section aria-label="할 일 목록">
+      <ul id="todo-list"></ul>
+      <p id="empty-message">할 일이 없습니다.</p>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'todos';
+    const CATEGORIES = { work: '업무', personal: '개인', study: '공부' };
+
+    const form = document.getElementById('add-form');
+    const input = document.getElementById('todo-input');
+    const categorySelect = document.getElementById('category-select');
+    const filters = document.getElementById('filters');
+    const list = document.getElementById('todo-list');
+    const emptyMessage = document.getElementById('empty-message');
+    const progressTotal = document.getElementById('progress-total');
+    const progressCategories = document.getElementById('progress-categories');
+
+    let todos = loadTodos();
+    let currentFilter = 'all';
+
+    // ---- 저장 ----
+
+    function isValidTodo(item) {
+      return item !== null
+        && typeof item === 'object'
+        && typeof item.id === 'string'
+        && typeof item.text === 'string'
+        && Object.hasOwn(CATEGORIES, item.category)
+        && typeof item.done === 'boolean';
+    }
+
+    function loadTodos() {
+      try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return Array.isArray(data) ? data.filter(isValidTodo) : [];
+      } catch (error) {
+        console.warn('저장된 목록을 불러오지 못했습니다.', error);
+        return [];
+      }
+    }
+
+    function saveTodos() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      } catch (error) {
+        console.warn('목록을 저장하지 못했습니다.', error);
+      }
+    }
+
+    // ---- 화면 ----
+
+    function render() {
+      const visible = todos.filter(
+        (todo) => currentFilter === 'all' || todo.category === currentFilter
+      );
+      list.replaceChildren(...visible.map(createItem));
+      emptyMessage.hidden = visible.length > 0;
+      updateProgress();
+    }
+
+    function createItem(todo) {
+      const item = document.createElement('li');
+      item.dataset.category = todo.category;
+      item.classList.toggle('done', todo.done);
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = todo.done;
+      checkbox.setAttribute('aria-label', `${todo.text} 완료`);
+      checkbox.addEventListener('change', () => {
+        todo.done = checkbox.checked;
+        item.classList.toggle('done', todo.done);
+        saveTodos();
+        updateProgress();
+      });
+
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = todo.text;
+      text.addEventListener('dblclick', () => startEdit(todo, text, checkbox));
+
+      const category = document.createElement('span');
+      category.className = 'category';
+      category.textContent = CATEGORIES[todo.category];
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'delete';
+      deleteButton.textContent = '삭제';
+      deleteButton.addEventListener('click', () => {
+        todos = todos.filter((other) => other.id !== todo.id);
+        saveTodos();
+        render();
+      });
+
+      item.append(checkbox, ' ', text, ' ', category, ' ', deleteButton);
+      return item;
+    }
+
+    // 목록을 다시 그리지 않고 글자 자리만 바꾼다. 다시 그리면 바깥의 체크박스나
+    // [삭제]를 눌러 저장할 때, 누른 요소가 사라져 클릭이 무시된다.
+    function startEdit(todo, text, checkbox) {
+      const editor = document.createElement('input');
+      editor.type = 'text';
+      editor.className = 'edit-input';
+      editor.value = todo.text;
+      editor.setAttribute('aria-label', '할 일 수정');
+
+      let finished = false; // Enter·Esc 뒤에 따라오는 blur를 무시한다
+      function finish(shouldSave) {
+        if (finished) return;
+        finished = true;
+
+        const value = editor.value.trim();
+        if (shouldSave && value) {
+          todo.text = value;
+          saveTodos();
+        }
+        text.textContent = todo.text;
+        checkbox.setAttribute('aria-label', `${todo.text} 완료`);
+        editor.replaceWith(text);
+      }
+
+      editor.addEventListener('keydown', (event) => {
+        // 한글 조합 중의 키 입력은 건너뛴다
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Enter') finish(true);
+        if (event.key === 'Escape') finish(false);
+      });
+      editor.addEventListener('blur', () => finish(true));
+
+      text.replaceWith(editor);
+      editor.focus();
+      editor.select();
+    }
+
+    function formatCount(items) {
+      return `${items.filter((todo) => todo.done).length}/${items.length}`;
+    }
+
+    function updateProgress() {
+      const done = todos.filter((todo) => todo.done).length;
+      const percent = todos.length ? Math.round((done / todos.length) * 100) : 0;
+      progressTotal.textContent = `${formatCount(todos)} 완료 (${percent}%)`;
+      progressCategories.textContent = Object.entries(CATEGORIES)
+        .map(([key, name]) => `${name} ${formatCount(todos.filter((todo) => todo.category === key))}`)
+        .join(' · ');
+    }
+
+    // ---- 입력 ----
+
+    // Enter와 [추가]는 모두 submit으로 들어온다
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      input.focus();
+      if (!value) return;
+
+      todos.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        text: value,
+        category: categorySelect.value,
+        done: false,
+      });
+      input.value = '';
+      saveTodos();
+      render();
+    });
+
+    filters.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-filter]');
+      if (!button) return;
+
+      currentFilter = button.dataset.filter;
+      for (const other of filters.querySelectorAll('button[data-filter]')) {
+        other.setAttribute('aria-pressed', String(other === button));
+      }
+      if (currentFilter !== 'all') categorySelect.value = currentFilter;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
